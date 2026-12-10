@@ -1,8 +1,10 @@
+const compactFormatter = new Intl.NumberFormat("en-US", {
+    notation: "compact",
+    maximumFractionDigits: 1
+});
+
 function formatCompactNumber(value) {
-    return new Intl.NumberFormat("en-US", {
-        notation: "compact",
-        maximumFractionDigits: 1
-    }).format(value);
+    return compactFormatter.format(value);
 }
 
 export function createThreeStatsHudUpdater(renderer, hudElement, isEnabled = () => true) {
@@ -12,17 +14,24 @@ export function createThreeStatsHudUpdater(renderer, hudElement, isEnabled = () 
 
     let lastUpdateTime = performance.now();
     let frameCount = 0;
+    let isHudVisible = false;
 
     return function updateThreeStatsHud() {
         if (!isEnabled()) {
-            hudElement.style.display = "none";
+            if (isHudVisible) {
+                hudElement.style.display = "none";
+                isHudVisible = false;
+            }
             frameCount = 0;
             lastUpdateTime = performance.now();
             return;
         }
 
         frameCount += 1;
-        hudElement.style.display = "block";
+        if (!isHudVisible) {
+            hudElement.style.display = "block";
+            isHudVisible = true;
+        }
 
         const now = performance.now();
         const elapsed = now - lastUpdateTime;

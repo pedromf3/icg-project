@@ -17,7 +17,7 @@ const FULL_CYCLE_MS = DAY_DURATION_MS + NIGHT_DURATION_MS;
 function disableModelArtificialLights(root) {
     root.traverse((object) => {
         if (object.isLight) {
-            object.visible = false;
+            object.intensity = 0;
             return;
         }
 
@@ -73,10 +73,10 @@ function init() {
     waterNormalsTexture.wrapT = THREE.RepeatWrapping;
     waterNormalsTexture.repeat.set(3.25, 3.25);
 
-    const oceanGeometry = new THREE.PlaneGeometry(8000, 8000, 128, 128);
+    const oceanGeometry = new THREE.PlaneGeometry(8000, 8000, 1, 1);
     const ocean = new Water(oceanGeometry, {
-        textureWidth: 1024,
-        textureHeight: 1024,
+        textureWidth: 512,
+        textureHeight: 512,
         waterColor: dayOceanColor,
         waterNormals: waterNormalsTexture,
         sunDirection: new THREE.Vector3(0.70707, 0.70707, 0.0),
@@ -93,17 +93,22 @@ function init() {
     scene.add(ocean);
 
     const textureLoader = new THREE.TextureLoader();
-    const { carrierGroup, radarSpinner, setCarrierLightState } = buildCarrierModel(textureLoader);
+    const { carrierGroup, radarSpinner, structuralMeshes, setCarrierLightState } = buildCarrierModel(textureLoader);
     scene.add(carrierGroup);
+    carrierGroup.updateMatrixWorld(true);
 
+    const COLLISION_PADDING = 20;
     const deckCollisionData = [];
     carrierGroup.traverse((child) => {
         if (child.isMesh && child.geometry && child.geometry.type === "BoxGeometry") {
             const params = child.geometry.parameters;
             if (params.width > 200 && params.depth > 50) {
+                const box = new THREE.Box3().setFromObject(child);
+                box.min.addScalar(-COLLISION_PADDING);
+                box.max.addScalar(COLLISION_PADDING);
                 deckCollisionData.push({
                     mesh: child,
-                    box3: new THREE.Box3()
+                    box3: box
                 });
             }
         }
@@ -116,14 +121,8 @@ function init() {
     const _deckCollNewPos = new THREE.Vector3();
 
     function checkDeckCollision(position) {
-        const COLLISION_PADDING = 20;
-
         for (const deckData of deckCollisionData) {
             const box = deckData.box3;
-            box.setFromObject(deckData.mesh);
-
-            box.min.addScalar(-COLLISION_PADDING);
-            box.max.addScalar(COLLISION_PADDING);
 
             if (box.containsPoint(position)) {
                 box.getCenter(_deckCollCenter);
@@ -152,8 +151,11 @@ function init() {
 
     const fighterLightSetters = [];
 
-    function addCarrierFighter({ x, z, heading, scale = 0.38 }) {
-        const { airplaneGroup: fighterGroup, setFighterLightState, setGearDeployFactor } = buildF22Model();
+    function addCarrierFighter({ x, z, heading, scale = 0.38, enablePointLights = false }) {
+        const { airplaneGroup: fighterGroup, setFighterLightState, setGearDeployFactor } = buildF22Model({
+            shareAssets: true,
+            enablePointLights
+        });
         fighterGroup.scale.setScalar(scale);
         fighterGroup.position.set(x, -7.5, z);
         fighterGroup.rotation.y = heading;
@@ -170,7 +172,8 @@ function init() {
         x: runwayCenterX + runwayDirectionX * fighterDistanceFromCenter,
         z: runwayCenterZ + runwayDirectionZ * fighterDistanceFromCenter,
         heading: runwayAngle,
-        scale: 0.38
+        scale: 0.38,
+        enablePointLights: true
     });
 
     if (typeof mainFighter.userData.setGearDeployFactor === "function") {
@@ -180,21 +183,33 @@ function init() {
     class FighterStateMachine {
         constructor(fighter) {
             this.fighter = fighter;
+            this.fighter.rotation.order = "YXZ";
             this.state = "TAKEOFF";
+
+            this.lastAlpha = 1.0;
+            this.lastTransparentState = false;
+            this.materialEntries = [];
 
             this.fighter.traverse((child) => {
                 if (child.isMesh && child.material) {
                     if (Array.isArray(child.material)) {
-                        child.material = child.material.map((m) => m.clone());
-                        child.material.forEach((m) => (m.transparent = true));
-                        child.userData.origOpacity = child.material.map((m) =>
-                            m.opacity !== undefined ? m.opacity : 1.0
-                        );
+                        child.material = child.material.map((m) => {
+                            const cloned = m.clone();
+                            this.materialEntries.push({
+                                mat: cloned,
+                                origOpacity: cloned.opacity !== undefined ? cloned.opacity : 1.0,
+                                origTransparent: Boolean(cloned.transparent)
+                            });
+                            return cloned;
+                        });
                     } else {
-                        child.material = child.material.clone();
-                        child.material.transparent = true;
-                        child.userData.origOpacity =
-                            child.material.opacity !== undefined ? child.material.opacity : 1.0;
+                        const cloned = child.material.clone();
+                        child.material = cloned;
+                        this.materialEntries.push({
+                            mat: cloned,
+                            origOpacity: cloned.opacity !== undefined ? cloned.opacity : 1.0,
+                            origTransparent: Boolean(cloned.transparent)
+                        });
                     }
                 }
             });
@@ -205,8 +220,8 @@ function init() {
             this.gearFactor = 1.0;
             this.distance = -100;
 
-            this.runwayOrigin = new THREE.Vector3(17.5, -7.5, -2.5);
-            this.dir = new THREE.Vector3(Math.sin(Math.PI / 9.5), 0, Math.cos(Math.PI / 9.5));
+            this.runwayOrigin = new THREE.Vector3(runwayCenterX, -7.5, runwayCenterZ);
+            this.dir = new THREE.Vector3(runwayDirectionX, 0, runwayDirectionZ);
 
             this.touchdownPoint = new THREE.Vector3(
                 this.runwayOrigin.x + this.dir.x * -100,
@@ -214,9 +229,9 @@ function init() {
                 this.runwayOrigin.z + this.dir.z * -100
             );
 
-            this.teleportPos = new THREE.Vector3();
             this.approachStartPos = new THREE.Vector3();
             this.approachDist = 0;
+            this.approachHeading = runwayAngle;
         }
 
         update(delta) {
@@ -280,9 +295,10 @@ function init() {
                         this.fighter.position.y,
                         -this.fighter.position.z
                     );
-                    this.teleportPos.copy(this.fighter.position);
                     this.approachStartPos.copy(this.fighter.position);
-                    this.approachDist = this.teleportPos.distanceTo(this.touchdownPoint);
+                    this.approachDist = this.approachStartPos.distanceTo(this.touchdownPoint);
+                    _fsm_approachDir.subVectors(this.touchdownPoint, this.approachStartPos);
+                    this.approachHeading = Math.atan2(_fsm_approachDir.x, _fsm_approachDir.z);
                     this.distance = 0;
                     this.setOpacity(0);
                     this.pitch = -Math.PI / 36;
@@ -306,15 +322,10 @@ function init() {
                         }
                     }
 
-                    _fsm_approachDir.subVectors(this.touchdownPoint, this.approachStartPos).normalize();
-                    const approachDir = _fsm_approachDir;
-                    const targetHeading = Math.atan2(approachDir.x, approachDir.z);
-
-                    this.fighter.rotation.set(0, 0, 0);
-                    this.fighter.rotateY(targetHeading);
-                    this.fighter.rotateX(-this.pitch);
+                    this.fighter.rotation.set(-this.pitch, this.approachHeading, 0);
 
                     if (progress >= 1.0) {
+                        this.setOpacity(1);
                         this.state = "TOUCH_AND_GO";
                         this.distance = -100;
                         this.altitude = 0;
@@ -341,28 +352,31 @@ function init() {
                 this.runwayOrigin.y + this.altitude,
                 this.runwayOrigin.z + this.dir.z * this.distance
             );
-            this.fighter.rotation.set(0, 0, 0);
-            this.fighter.rotateY(Math.PI / 9.5);
-            this.fighter.rotateX(-this.pitch);
+            this.fighter.rotation.set(-this.pitch, runwayAngle, 0);
         }
 
         setOpacity(alpha) {
+            if (Math.abs(alpha - this.lastAlpha) < 0.001) {
+                return;
+            }
+            this.lastAlpha = alpha;
+            const needsFadeTransparent = alpha < 0.999;
+            const transparentChanged = needsFadeTransparent !== this.lastTransparentState;
+            this.lastTransparentState = needsFadeTransparent;
+
             this.fighter.userData.opacityMultiplier = alpha;
-            this.fighter.traverse((child) => {
-                if (child.isMesh && child.material) {
-                    if (Array.isArray(child.material)) {
-                        child.material.forEach((mat, i) => {
-                            mat.opacity =
-                                (child.userData.origOpacity[i] !== undefined
-                                    ? child.userData.origOpacity[i]
-                                    : 1.0) * alpha;
-                        });
-                    } else {
-                        child.material.opacity =
-                            (child.userData.origOpacity !== undefined ? child.userData.origOpacity : 1.0) * alpha;
+            for (let i = 0; i < this.materialEntries.length; i++) {
+                const entry = this.materialEntries[i];
+                const mat = entry.mat;
+                mat.opacity = entry.origOpacity * alpha;
+                if (transparentChanged) {
+                    const targetTransparent = needsFadeTransparent || entry.origTransparent;
+                    if (mat.transparent !== targetTransparent) {
+                        mat.transparent = targetTransparent;
+                        mat.needsUpdate = true;
                     }
                 }
-            });
+            }
         }
     }
 
@@ -386,7 +400,8 @@ function init() {
             x: slot.x,
             z: slot.z,
             heading: slot.heading,
-            scale: 0.36
+            scale: 0.36,
+            enablePointLights: false
         });
     }
 
@@ -409,7 +424,7 @@ function init() {
     const smokes = [];
     const PROJECTILE_SPEED = 1200;
 
-    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 5000);
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.5, 5000);
     camera.position.set(-380, 240, 520);
     camera.lookAt(0, -20, 0);
     scene.add(camera);
@@ -458,7 +473,7 @@ function init() {
     renderer.setClearColor(new THREE.Color(0x87ceeb));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.setSize(window.innerWidth, window.innerHeight);
     const updateThreeStatsHud = createThreeStatsHudUpdater(
         renderer,
@@ -687,6 +702,16 @@ function init() {
     const _projNextPos = new THREE.Vector3();
     const _projDir = new THREE.Vector3();
     const _projRay = new THREE.Raycaster();
+    const _bulletTargetPoint = new THREE.Vector3();
+    const _bulletHeliPos = new THREE.Vector3();
+    const _bulletDir = new THREE.Vector3();
+    const _prevHeliPos = new THREE.Vector3();
+
+    const sharedBulletGeom = new THREE.CylinderGeometry(0.4, 0.4, 25, 8);
+    sharedBulletGeom.rotateX(Math.PI / 2);
+    const sharedBulletMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+    const sharedSmokeGeom = new THREE.SphereGeometry(1.5, 8, 8);
+    const sharedSplashGeom = new THREE.RingGeometry(0.1, 1.5, 16);
 
     function clampFirstPersonPosition() {
         camera.position.y = FIRST_PERSON_EYE_Y;
@@ -951,7 +976,7 @@ function init() {
     function updateHelicopterMovement(deltaSeconds) {
         if (!mainHelicopter) return;
 
-        const prevPos = mainHelicopter.position.clone();
+        _prevHeliPos.copy(mainHelicopter.position);
 
         const isBoostActive = keyState.ShiftLeft || keyState.ShiftRight;
         const speedMultiplier = isBoostActive ? 2.0 : 1.0;
@@ -1005,7 +1030,7 @@ function init() {
             mainHelicopter.position.z > TOWER_MIN_Z && mainHelicopter.position.z < TOWER_MAX_Z &&
             mainHelicopter.position.y < TOWER_MAX_Y
         ) {
-            mainHelicopter.position.copy(prevPos);
+            mainHelicopter.position.copy(_prevHeliPos);
         }
     }
 
@@ -1183,29 +1208,22 @@ function init() {
             isHeliFiring = true;
             raycaster.setFromCamera(mouse, camera);
 
-            const targetPoint = new THREE.Vector3();
-            raycaster.ray.at(3000, targetPoint);
+            raycaster.ray.at(3000, _bulletTargetPoint);
 
-            const heliPos = new THREE.Vector3();
-            mainHelicopter.getWorldPosition(heliPos);
+            mainHelicopter.getWorldPosition(_bulletHeliPos);
+            _bulletHeliPos.y -= 2;
 
-            const spawnPos = heliPos.clone();
-            spawnPos.y -= 2;
+            _bulletDir.subVectors(_bulletTargetPoint, _bulletHeliPos).normalize();
 
-            const direction = new THREE.Vector3().subVectors(targetPoint, spawnPos).normalize();
+            const bullet = new THREE.Mesh(sharedBulletGeom, sharedBulletMat);
 
-            const bulletGeom = new THREE.CylinderGeometry(0.4, 0.4, 25, 8);
-            bulletGeom.rotateX(Math.PI / 2);
-            const bulletMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
-            const bullet = new THREE.Mesh(bulletGeom, bulletMat);
-
-            bullet.position.copy(spawnPos);
-            bullet.lookAt(targetPoint);
+            bullet.position.copy(_bulletHeliPos);
+            bullet.lookAt(_bulletTargetPoint);
             scene.add(bullet);
 
             projectiles.push({
                 mesh: bullet,
-                velocity: direction.multiplyScalar(PROJECTILE_SPEED),
+                velocity: _bulletDir.clone().multiplyScalar(PROJECTILE_SPEED),
                 distanceTraveled: 0
             });
         }
@@ -1381,8 +1399,15 @@ function init() {
 
     window.addEventListener("resize", onWindowResize);
 
+    let isPaused = false;
+    let animationFrameId = null;
+
     function renderScene() {
-        requestAnimationFrame(renderScene);
+        if (isPaused) {
+            animationFrameId = null;
+            return;
+        }
+        animationFrameId = requestAnimationFrame(renderScene);
         const frameDeltaSeconds = cycleClock.getDelta();
         const elapsedTime = cycleClock.elapsedTime;
 
@@ -1419,31 +1444,18 @@ function init() {
             _projRay.set(p.mesh.position, _projDir);
             _projRay.near = 0;
             _projRay.far = dist;
-            const carrierHits = _projRay.intersectObject(carrierGroup, true);
+            const carrierHits = _projRay.intersectObjects(structuralMeshes, false);
 
-            let hitPoint = null;
-            for (let j = 0; j < carrierHits.length; j++) {
-                let obj = carrierHits[j].object;
-                let isShooter = false;
-                while (obj) {
-                    if (obj === mainHelicopter) {
-                        isShooter = true;
-                        break;
-                    }
-                    obj = obj.parent;
-                }
-                if (!isShooter) {
-                    hitPoint = carrierHits[j].point;
-                    break;
-                }
-            }
+            const hitPoint = carrierHits.length > 0 ? carrierHits[0].point : null;
 
             if (hitPoint) {
-                const smokeGeom = new THREE.SphereGeometry(1.5, 8, 8);
-                const smokeMatBase = new THREE.MeshBasicMaterial({ color: 0x555555, transparent: true, opacity: 0.8 });
-
                 for (let k = 0; k < 3; k++) {
-                    const sMesh = new THREE.Mesh(smokeGeom, smokeMatBase.clone());
+                    const smokeMat = new THREE.MeshBasicMaterial({
+                        color: 0x555555,
+                        transparent: true,
+                        opacity: 0.8
+                    });
+                    const sMesh = new THREE.Mesh(sharedSmokeGeom, smokeMat);
                     sMesh.position.copy(hitPoint);
                     sMesh.position.x += (Math.random() - 0.5) * 1.5;
                     sMesh.position.y += (Math.random() - 0.5) * 1.5;
@@ -1459,8 +1471,6 @@ function init() {
                 }
 
                 scene.remove(p.mesh);
-                if (p.mesh.geometry) p.mesh.geometry.dispose();
-                if (p.mesh.material) p.mesh.material.dispose();
                 projectiles.splice(i, 1);
                 continue;
             }
@@ -1470,14 +1480,13 @@ function init() {
                 const hitX = p.mesh.position.x + _projMoveVec.x * hitFactor;
                 const hitZ = p.mesh.position.z + _projMoveVec.z * hitFactor;
 
-                const ringGeom = new THREE.RingGeometry(0.1, 1.5, 32);
                 const splashMat = new THREE.MeshBasicMaterial({
                     color: 0xdddddd,
                     transparent: true,
                     opacity: 0.8,
                     side: THREE.DoubleSide
                 });
-                const splashMesh = new THREE.Mesh(ringGeom, splashMat);
+                const splashMesh = new THREE.Mesh(sharedSplashGeom, splashMat);
                 splashMesh.rotation.x = -Math.PI / 2;
                 splashMesh.position.set(hitX, WATER_LEVEL_Y + 0.2, hitZ);
                 scene.add(splashMesh);
@@ -1485,8 +1494,6 @@ function init() {
                 splashes.push({ mesh: splashMesh, life: 0.8, maxLife: 0.8, scale: 1.0 });
 
                 scene.remove(p.mesh);
-                if (p.mesh.geometry) p.mesh.geometry.dispose();
-                if (p.mesh.material) p.mesh.material.dispose();
                 projectiles.splice(i, 1);
                 continue;
             }
@@ -1496,8 +1503,6 @@ function init() {
 
             if (p.distanceTraveled > 4000) {
                 scene.remove(p.mesh);
-                if (p.mesh.geometry) p.mesh.geometry.dispose();
-                if (p.mesh.material) p.mesh.material.dispose();
                 projectiles.splice(i, 1);
             }
         }
@@ -1507,7 +1512,6 @@ function init() {
             s.life -= frameDeltaSeconds;
             if (s.life <= 0) {
                 scene.remove(s.mesh);
-                if (s.mesh.geometry) s.mesh.geometry.dispose();
                 if (s.mesh.material) s.mesh.material.dispose();
                 splashes.splice(i, 1);
             } else {
@@ -1522,7 +1526,6 @@ function init() {
             s.life -= frameDeltaSeconds;
             if (s.life <= 0) {
                 scene.remove(s.mesh);
-                if (s.mesh.geometry) s.mesh.geometry.dispose();
                 if (s.mesh.material) s.mesh.material.dispose();
                 smokes.splice(i, 1);
             } else {
@@ -1558,14 +1561,30 @@ function init() {
             }
         }
 
-        radarSpinner.rotation.y += 0.01;
+        radarSpinner.rotation.y += frameDeltaSeconds * 0.6;
         updateDayNightCycle(getEffectiveCycleElapsedMs());
         renderer.render(scene, camera);
         updateThreeStatsHud();
     }
 
+    function setPaused(paused) {
+        if (isPaused === paused) return;
+        isPaused = paused;
+        if (isPaused) {
+            if (animationFrameId !== null) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+        } else {
+            cycleClock.getDelta();
+            renderScene();
+        }
+    }
+
     updateDayNightCycle(getEffectiveCycleElapsedMs());
     renderScene();
+
+    return { setPaused };
 }
 
 const mainMenu = document.getElementById("mainMenu");
@@ -1585,6 +1604,7 @@ let currentSubPage = null;
 let modelViewerActive = false;
 let parametersOn = false;
 let setParametersEnabled = null;
+let setSimulationPaused = null;
 
 const modelLabels = getModelLabels();
 
@@ -1759,7 +1779,8 @@ document.getElementById("btnPlay").addEventListener("click", () => {
                 loadingBarFill.style.width = "70%";
                 loadingStatus.textContent = "Configuring scene...";
 
-                init();
+                const simController = init();
+                setSimulationPaused = simController ? simController.setPaused : null;
                 simInitialized = true;
 
                 loadingBarFill.style.width = "100%";
@@ -1778,6 +1799,9 @@ document.getElementById("btnPlay").addEventListener("click", () => {
             }, 50);
         }, 50);
     } else {
+        if (typeof setSimulationPaused === "function") {
+            setSimulationPaused(false);
+        }
         militaryMenu.classList.add("game-active");
         hamburgerBtn.classList.add("game-active");
         backToMenuBtn.style.display = "block";
@@ -1791,6 +1815,9 @@ hamburgerBtn.addEventListener("click", () => {
 backToMenuBtn.addEventListener("click", () => {
     if (document.fullscreenElement) {
         document.exitFullscreen().catch(console.error);
+    }
+    if (typeof setSimulationPaused === "function") {
+        setSimulationPaused(true);
     }
     militaryMenu.classList.remove("game-active", "mobile-open");
     hamburgerBtn.classList.remove("game-active");

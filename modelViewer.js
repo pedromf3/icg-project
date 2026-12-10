@@ -62,6 +62,7 @@ const MODEL_CONFIG = {
 };
 
 function disposeObject3D(root) {
+    if (!root) return;
     root.traverse((child) => {
         if (child.geometry) {
             child.geometry.dispose();
@@ -69,6 +70,9 @@ function disposeObject3D(root) {
         if (child.material) {
             const materials = Array.isArray(child.material) ? child.material : [child.material];
             for (const material of materials) {
+                if (material.map) {
+                    material.map.dispose();
+                }
                 material.dispose();
             }
         }
@@ -88,7 +92,7 @@ export function startModelViewer(container, modelId, onControlsUpdate) {
 
     const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 5000);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = false;
     container.appendChild(renderer.domElement);
@@ -207,6 +211,8 @@ export function startModelViewer(container, modelId, onControlsUpdate) {
         camera,
         renderer,
         controls,
+        floor,
+        grid,
         modelData,
         config,
         container,
@@ -254,6 +260,8 @@ export function stopModelViewer() {
 
     viewerState.controls.dispose();
     disposeObject3D(viewerState.modelData.root);
+    disposeObject3D(viewerState.floor);
+    disposeObject3D(viewerState.grid);
     viewerState.renderer.dispose();
 
     if (viewerState.renderer.domElement.parentNode) {

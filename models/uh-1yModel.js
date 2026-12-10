@@ -217,11 +217,8 @@ export function buildUH1YModel() {
 	helicopterGroup.add(frontSpotLensLeft);
 
 	function setNavigationLightSources(activeFactor) {
-		const visibleNow = activeFactor > 0.01;
-		tailNavLight.visible = visibleNow;
 		tailNavLight.intensity = 45 * activeFactor;
 		tailNavLightMaterial.emissiveIntensity = 0.95 * activeFactor;
-		frontHeadLight.visible = visibleNow;
 		frontHeadLight.intensity = 28 * activeFactor;
 		frontSpotLensLeft.material.emissiveIntensity = 0.9 * activeFactor;
 	}
@@ -234,8 +231,16 @@ export function buildUH1YModel() {
 
 	helicopterGroup.traverse((object) => {
 		if (object.isMesh) {
-			object.castShadow = true;
-			object.receiveShadow = true;
+			if (object === tailNavLightMesh || object === frontSpotLensLeft) {
+				object.castShadow = false;
+				object.receiveShadow = false;
+			} else if (object === glassMesh) {
+				object.castShadow = false;
+				object.receiveShadow = true;
+			} else {
+				object.castShadow = true;
+				object.receiveShadow = true;
+			}
 		}
 	});
 
