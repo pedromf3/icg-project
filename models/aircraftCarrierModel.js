@@ -191,6 +191,57 @@ export function buildCarrierModel(textureLoader) {
 	lineCenter.rotation.y = Math.PI / 9.5;
 	carrierGroup.add(lineCenter);
 
+	function createLightGlowTexture() {
+		const canvas = document.createElement("canvas");
+		canvas.width = 64;
+		canvas.height = 64;
+		const ctx = canvas.getContext("2d");
+		const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+		grad.addColorStop(0, "rgba(255, 255, 255, 1)");
+		grad.addColorStop(0.25, "rgba(255, 255, 255, 0.7)");
+		grad.addColorStop(0.6, "rgba(255, 255, 255, 0.2)");
+		grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+		ctx.fillStyle = grad;
+		ctx.fillRect(0, 0, 64, 64);
+		const tex = new THREE.CanvasTexture(canvas);
+		return tex;
+	}
+
+	const lightGlowTexture = createLightGlowTexture();
+
+	const whiteRunwayGlowMaterial = new THREE.SpriteMaterial({
+		map: lightGlowTexture,
+		color: 0xffffff,
+		blending: THREE.AdditiveBlending,
+		transparent: true,
+		depthWrite: false,
+		opacity: 0
+	});
+	const redRunwayGlowMaterial = new THREE.SpriteMaterial({
+		map: lightGlowTexture,
+		color: 0xff2222,
+		blending: THREE.AdditiveBlending,
+		transparent: true,
+		depthWrite: false,
+		opacity: 0
+	});
+	const heliGreenGlowMaterial = new THREE.SpriteMaterial({
+		map: lightGlowTexture,
+		color: 0x22ff44,
+		blending: THREE.AdditiveBlending,
+		transparent: true,
+		depthWrite: false,
+		opacity: 0
+	});
+	const deckRedGlowMaterial = new THREE.SpriteMaterial({
+		map: lightGlowTexture,
+		color: 0xff2222,
+		blending: THREE.AdditiveBlending,
+		transparent: true,
+		depthWrite: false,
+		opacity: 0
+	});
+
 	const runwayEdgeLights = [];
 	const runwayEdgeLightGeometry = new THREE.SphereGeometry(0.4, 6, 6);
 	const whiteRunwayLightMaterial = new THREE.MeshStandardMaterial({
@@ -200,7 +251,7 @@ export function buildCarrierModel(textureLoader) {
 		roughness: 0.2,
 		metalness: 0.0,
 		transparent: true,
-		opacity: 0.55
+		opacity: 0.95
 	});
 	const redRunwayLightMaterial = new THREE.MeshStandardMaterial({
 		color: 0xff4444,
@@ -209,7 +260,7 @@ export function buildCarrierModel(textureLoader) {
 		roughness: 0.2,
 		metalness: 0.0,
 		transparent: true,
-		opacity: 0.55
+		opacity: 0.95
 	});
 	const runwayEdgeLightColors = [0xffffff, 0xff0000];
 	const runwayEdgeLineAngle = Math.PI / 9.5;
@@ -237,6 +288,11 @@ export function buildCarrierModel(textureLoader) {
 			lightMesh.position.set(0, 0.1, localZ);
 			lightMesh.userData.noShadow = true;
 			laneGroup.add(lightMesh);
+
+			const glowSprite = new THREE.Sprite(isWhite ? whiteRunwayGlowMaterial : redRunwayGlowMaterial);
+			glowSprite.position.set(0, 0.1, localZ);
+			glowSprite.scale.set(3.6, 3.6, 1);
+			laneGroup.add(glowSprite);
 
 			runwayEdgeLights.push({ lightMesh, isWhite });
 		}
@@ -271,7 +327,7 @@ export function buildCarrierModel(textureLoader) {
 		roughness: 0.2,
 		metalness: 0.0,
 		transparent: true,
-		opacity: 0.55
+		opacity: 0.95
 	});
 	const heliSquareCornerOffsetX = 14;
 	const heliSquareCornerOffsetZ = 14;
@@ -290,15 +346,16 @@ export function buildCarrierModel(textureLoader) {
 		heliCornerMesh.userData.noShadow = true;
 		carrierGroup.add(heliCornerMesh);
 
+		const heliGlowSprite = new THREE.Sprite(heliGreenGlowMaterial);
+		heliGlowSprite.position.set(corner[0], corner[1], corner[2]);
+		heliGlowSprite.scale.set(3.4, 3.4, 1);
+		carrierGroup.add(heliGlowSprite);
+
 		heliCornerLights.push({
 			lightMesh: heliCornerMesh,
 			nightEmissive: 3.2
 		});
 	}
-
-	const heliPoolLight = new THREE.PointLight(0x00ff00, 0, 75);
-	heliPoolLight.position.set(-50, -5.5, 100);
-	carrierGroup.add(heliPoolLight);
 
 	const deckCornerLightGeometry = new THREE.SphereGeometry(0.4, 6, 6);
 	const deckCornerRedMaterial = new THREE.MeshStandardMaterial({
@@ -308,38 +365,44 @@ export function buildCarrierModel(textureLoader) {
 		roughness: 0.2,
 		metalness: 0.0,
 		transparent: true,
-		opacity: 0.55
+		opacity: 0.95
 	});
 
 	const deckLight1 = new THREE.Mesh(deckCornerLightGeometry, deckCornerRedMaterial);
 	deckLight1.position.set(-25, -7.4, 172.5);
 	deckLight1.userData.noShadow = true;
 	carrierGroup.add(deckLight1);
+	const deckGlow1 = new THREE.Sprite(deckRedGlowMaterial);
+	deckGlow1.position.set(-25, -7.4, 172.5);
+	deckGlow1.scale.set(3.8, 3.8, 1);
+	carrierGroup.add(deckGlow1);
 
 	const deckLight2 = new THREE.Mesh(deckCornerLightGeometry, deckCornerRedMaterial);
 	deckLight2.position.set(25, -7.4, 172.5);
 	deckLight2.userData.noShadow = true;
 	carrierGroup.add(deckLight2);
+	const deckGlow2 = new THREE.Sprite(deckRedGlowMaterial);
+	deckGlow2.position.set(25, -7.4, 172.5);
+	deckGlow2.scale.set(3.8, 3.8, 1);
+	carrierGroup.add(deckGlow2);
 
 	const deckLight3 = new THREE.Mesh(deckCornerLightGeometry, deckCornerRedMaterial);
 	deckLight3.position.set(-25, -7.4, -172.5);
 	deckLight3.userData.noShadow = true;
 	carrierGroup.add(deckLight3);
+	const deckGlow3 = new THREE.Sprite(deckRedGlowMaterial);
+	deckGlow3.position.set(-25, -7.4, -172.5);
+	deckGlow3.scale.set(3.8, 3.8, 1);
+	carrierGroup.add(deckGlow3);
 
 	const deckLight4 = new THREE.Mesh(deckCornerLightGeometry, deckCornerRedMaterial);
 	deckLight4.position.set(25, -7.4, -172.5);
 	deckLight4.userData.noShadow = true;
 	carrierGroup.add(deckLight4);
-
-	const deckPoolLight1 = new THREE.PointLight(0xff0000, 0, 100);
-	deckPoolLight1.position.set(0, -5.5, 165);
-	carrierGroup.add(deckPoolLight1);
-
-	const deckPoolLight2 = new THREE.PointLight(0xff0000, 0, 100);
-	deckPoolLight2.position.set(0, -5.5, -165);
-	carrierGroup.add(deckPoolLight2);
-
-	const deckPoolLights = [deckPoolLight1, deckPoolLight2];
+	const deckGlow4 = new THREE.Sprite(deckRedGlowMaterial);
+	deckGlow4.position.set(25, -7.4, -172.5);
+	deckGlow4.scale.set(3.8, 3.8, 1);
+	carrierGroup.add(deckGlow4);
 
 	const deckCornerLights = [
 		{ lightMesh: deckLight1, nightEmissive: 3.5 },
@@ -353,16 +416,16 @@ export function buildCarrierModel(textureLoader) {
 		const deckEmissiveFactor = activeFactor * (deckBlinkVisible ? 1 : 0);
 		const heliEmissiveFactor = activeFactor * (heliBlinkVisible ? 1 : 0);
 
-		whiteRunwayLightMaterial.emissiveIntensity = 3.5 * activeFactor;
-		redRunwayLightMaterial.emissiveIntensity = 3.5 * activeFactor;
+		whiteRunwayLightMaterial.emissiveIntensity = 6.0 * activeFactor;
+		redRunwayLightMaterial.emissiveIntensity = 6.0 * activeFactor;
+		whiteRunwayGlowMaterial.opacity = 0.85 * activeFactor;
+		redRunwayGlowMaterial.opacity = 0.85 * activeFactor;
 
-		heliSquareGreenMaterial.emissiveIntensity = 3.2 * heliEmissiveFactor;
-		heliPoolLight.intensity = 90 * heliEmissiveFactor;
+		heliSquareGreenMaterial.emissiveIntensity = 5.0 * heliEmissiveFactor;
+		heliGreenGlowMaterial.opacity = 0.8 * heliEmissiveFactor;
 
-		deckCornerRedMaterial.emissiveIntensity = 3.5 * deckEmissiveFactor;
-		for (const light of deckPoolLights) {
-			light.intensity = 110 * deckEmissiveFactor;
-		}
+		deckCornerRedMaterial.emissiveIntensity = 5.5 * deckEmissiveFactor;
+		deckRedGlowMaterial.opacity = 0.85 * deckEmissiveFactor;
 	}
 
 	refreshCarrierLights(0, false, false);

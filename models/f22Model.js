@@ -50,8 +50,25 @@ function criarTrapezio(p1, p2, p3, p4) {
 	return geo;
 }
 
+function createWingGlowTexture() {
+	const canvas = document.createElement("canvas");
+	canvas.width = 64;
+	canvas.height = 64;
+	const ctx = canvas.getContext("2d");
+	const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+	grad.addColorStop(0, "rgba(255, 255, 255, 1)");
+	grad.addColorStop(0.25, "rgba(255, 255, 255, 0.7)");
+	grad.addColorStop(0.6, "rgba(255, 255, 255, 0.2)");
+	grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+	ctx.fillStyle = grad;
+	ctx.fillRect(0, 0, 64, 64);
+	return new THREE.CanvasTexture(canvas);
+}
+
 function createF22Assets() {
+	const wingGlowTexture = createWingGlowTexture();
 	return {
+		wingGlowTexture,
 		darkMaterial: new THREE.MeshStandardMaterial({ color: 0x222222 }),
 		asaMaterial: new THREE.MeshStandardMaterial({
 			color: 0x333333,
@@ -65,14 +82,30 @@ function createF22Assets() {
 			emissive: 0xff1111,
 			emissiveIntensity: 0.25,
 			transparent: true,
-			opacity: 0.9
+			opacity: 1.0
 		}),
 		leftWingTipMaterial: new THREE.MeshStandardMaterial({
 			color: 0x33ff33,
 			emissive: 0x11ff11,
 			emissiveIntensity: 0.25,
 			transparent: true,
-			opacity: 0.9
+			opacity: 1.0
+		}),
+		rightWingGlowMaterial: new THREE.SpriteMaterial({
+			map: wingGlowTexture,
+			color: 0xff2222,
+			blending: THREE.AdditiveBlending,
+			transparent: true,
+			depthWrite: false,
+			opacity: 0
+		}),
+		leftWingGlowMaterial: new THREE.SpriteMaterial({
+			map: wingGlowTexture,
+			color: 0x22ff44,
+			blending: THREE.AdditiveBlending,
+			transparent: true,
+			depthWrite: false,
+			opacity: 0
 		}),
 		boxGeometry: new THREE.CylinderGeometry(6, 3, 48, 4),
 		cabinetGeometry: new THREE.ConeGeometry(7, 28, 5),
@@ -152,6 +185,8 @@ export function buildF22Model(options = {}) {
 		eixoRodaMaterial,
 		rightWingTipMaterial,
 		leftWingTipMaterial,
+		rightWingGlowMaterial,
+		leftWingGlowMaterial,
 		boxGeometry,
 		cabinetGeometry,
 		invertcabinetGeometry,
@@ -215,6 +250,16 @@ export function buildF22Model(options = {}) {
 	const leftWingTipMesh = new THREE.Mesh(wingTipLightGeometry, leftWingTipMaterial);
 	leftWingTipMesh.position.set(-28, 15, -7.5);
 	airplaneGroup.add(leftWingTipMesh);
+
+	const rightWingGlowSprite = new THREE.Sprite(rightWingGlowMaterial);
+	rightWingGlowSprite.position.set(28, 15, -7.5);
+	rightWingGlowSprite.scale.set(5.5, 5.5, 1);
+	airplaneGroup.add(rightWingGlowSprite);
+
+	const leftWingGlowSprite = new THREE.Sprite(leftWingGlowMaterial);
+	leftWingGlowSprite.position.set(-28, 15, -7.5);
+	leftWingGlowSprite.scale.set(5.5, 5.5, 1);
+	airplaneGroup.add(leftWingGlowSprite);
 
 	let rightWingTipLight = null;
 	let leftWingTipLight = null;
@@ -350,10 +395,16 @@ export function buildF22Model(options = {}) {
 		}
 
 		if (rightWingTipMesh && rightWingTipMesh.material && "emissiveIntensity" in rightWingTipMesh.material) {
-			rightWingTipMesh.material.emissiveIntensity = 4.0 * af;
+			rightWingTipMesh.material.emissiveIntensity = 6.0 * af;
 		}
 		if (leftWingTipMesh && leftWingTipMesh.material && "emissiveIntensity" in leftWingTipMesh.material) {
-			leftWingTipMesh.material.emissiveIntensity = 4.0 * af;
+			leftWingTipMesh.material.emissiveIntensity = 6.0 * af;
+		}
+		if (rightWingGlowSprite && rightWingGlowSprite.material) {
+			rightWingGlowSprite.material.opacity = 0.95 * af;
+		}
+		if (leftWingGlowSprite && leftWingGlowSprite.material) {
+			leftWingGlowSprite.material.opacity = 0.95 * af;
 		}
 	}
 

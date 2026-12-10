@@ -21,6 +21,11 @@ function disableModelArtificialLights(root) {
             return;
         }
 
+        if (object.isSprite && object.material) {
+            object.material.opacity = 0;
+            return;
+        }
+
         if (!object.isMesh || !object.material) {
             return;
         }
@@ -191,7 +196,7 @@ function init() {
             this.materialEntries = [];
 
             this.fighter.traverse((child) => {
-                if (child.isMesh && child.material) {
+                if ((child.isMesh || child.isSprite) && child.material) {
                     if (Array.isArray(child.material)) {
                         child.material = child.material.map((m) => {
                             const cloned = m.clone();
