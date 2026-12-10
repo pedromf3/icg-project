@@ -242,21 +242,6 @@ export function buildCarrierModel(textureLoader) {
 		}
 	}
 
-	const runwayLightGroup = new THREE.Group();
-	runwayLightGroup.position.set(17.5, -6.5, -2.5);
-	runwayLightGroup.rotation.y = runwayEdgeLineAngle;
-	carrierGroup.add(runwayLightGroup);
-
-	const runwayPoolLight1 = new THREE.PointLight(0xffe8dd, 0, 180, 2);
-	runwayPoolLight1.position.set(0, 0, -65);
-	runwayLightGroup.add(runwayPoolLight1);
-
-	const runwayPoolLight2 = new THREE.PointLight(0xffe8dd, 0, 180, 2);
-	runwayPoolLight2.position.set(0, 0, 65);
-	runwayLightGroup.add(runwayPoolLight2);
-
-	const runwayPoolLights = [runwayPoolLight1, runwayPoolLight2];
-
 	const heliHLeftGeometry = new THREE.BoxGeometry(1, 1.2, 14);
 	const heliHLeft = new THREE.Mesh(heliHLeftGeometry, phongGray99);
 	heliHLeft.position.set(-56, -8, 100);
@@ -370,9 +355,6 @@ export function buildCarrierModel(textureLoader) {
 
 		whiteRunwayLightMaterial.emissiveIntensity = 3.5 * activeFactor;
 		redRunwayLightMaterial.emissiveIntensity = 3.5 * activeFactor;
-		for (const light of runwayPoolLights) {
-			light.intensity = 120 * activeFactor;
-		}
 
 		heliSquareGreenMaterial.emissiveIntensity = 3.2 * heliEmissiveFactor;
 		heliPoolLight.intensity = 90 * heliEmissiveFactor;

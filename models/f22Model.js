@@ -61,18 +61,18 @@ function createF22Assets() {
 		rodaPousoMaterial: new THREE.MeshStandardMaterial({ color: 0x111111 }),
 		eixoRodaMaterial: new THREE.MeshStandardMaterial({ color: 0x333333 }),
 		rightWingTipMaterial: new THREE.MeshStandardMaterial({
-			color: 0xaa4444,
-			emissive: 0xaa4444,
+			color: 0xff3333,
+			emissive: 0xff1111,
 			emissiveIntensity: 0.25,
 			transparent: true,
-			opacity: 0.55
+			opacity: 0.9
 		}),
 		leftWingTipMaterial: new THREE.MeshStandardMaterial({
-			color: 0x448844,
-			emissive: 0x448844,
+			color: 0x33ff33,
+			emissive: 0x11ff11,
 			emissiveIntensity: 0.25,
 			transparent: true,
-			opacity: 0.55
+			opacity: 0.9
 		}),
 		boxGeometry: new THREE.CylinderGeometry(6, 3, 48, 4),
 		cabinetGeometry: new THREE.ConeGeometry(7, 28, 5),
@@ -219,11 +219,11 @@ export function buildF22Model(options = {}) {
 	let rightWingTipLight = null;
 	let leftWingTipLight = null;
 	if (enablePointLights) {
-		rightWingTipLight = new THREE.PointLight(0xff0000, 16, 30);
+		rightWingTipLight = new THREE.PointLight(0xff0000, 35, 40);
 		rightWingTipLight.position.set(28, 15, -7.5);
 		airplaneGroup.add(rightWingTipLight);
 
-		leftWingTipLight = new THREE.PointLight(0x00ff00, 16, 30);
+		leftWingTipLight = new THREE.PointLight(0x00ff00, 35, 40);
 		leftWingTipLight.position.set(-28, 15, -7.5);
 		airplaneGroup.add(leftWingTipLight);
 	}
@@ -343,17 +343,17 @@ export function buildF22Model(options = {}) {
 		const af = THREE.MathUtils.clamp(activeFactor, 0, 1);
 
 		if (rightWingTipLight) {
-			rightWingTipLight.intensity = 16 * af;
+			rightWingTipLight.intensity = 35 * af;
 		}
 		if (leftWingTipLight) {
-			leftWingTipLight.intensity = 16 * af;
+			leftWingTipLight.intensity = 35 * af;
 		}
 
 		if (rightWingTipMesh && rightWingTipMesh.material && "emissiveIntensity" in rightWingTipMesh.material) {
-			rightWingTipMesh.material.emissiveIntensity = 1.6 * af;
+			rightWingTipMesh.material.emissiveIntensity = 4.0 * af;
 		}
 		if (leftWingTipMesh && leftWingTipMesh.material && "emissiveIntensity" in leftWingTipMesh.material) {
-			leftWingTipMesh.material.emissiveIntensity = 1.6 * af;
+			leftWingTipMesh.material.emissiveIntensity = 4.0 * af;
 		}
 	}
 
